@@ -21,7 +21,7 @@ Layer 2 MAC address filtering (ipfw) GUI addon for pfSense with DHCP and ARP sea
 
 ![Firewall → MAC Filter GUI](docs/screenshot.png)
 
-> Run the installer in the pfSense shell (**Diagnostics → Command Prompt** or SSH).
+> Run the installer in the pfSense shell (**Diagnostics → Command Prompt** or SSH).  
 > After installation, reload the webGUI page and open **Firewall → MAC Filter**.
 
 ## Install
