@@ -17,6 +17,8 @@ Layer 2 MAC address filtering (ipfw) GUI addon for pfSense with DHCP and ARP sea
   - Live kernel rule counters (`ipfw set 5`) displayed directly on the page.
 - **Persistent Across Reboots:** Automatically registers a startup entry in **Services → Shellcmd**.
 
+## Screenshot
+
 ![Firewall → MAC Filter GUI](docs/screenshot.png)
 
 - Run the installer in the pfSense shell (**Diagnostics → Command Prompt** or SSH):
