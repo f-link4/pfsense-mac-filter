@@ -454,7 +454,7 @@ usort($arp_entries, function($a, $b) {
             <div class="form-group">
                 <label class="col-sm-2 control-label">MAC Address</label>
                 <div class="col-sm-6">
-                    <input type="text" class="form-control" name="mac" id="mac_input" placeholder="02:1a:2b:3c:4d:5e" value="<?=htmlspecialchars($cur['mac'] ?? '')?>" required>
+                    <input type="text" class="form-control" name="mac" id="mac_input" placeholder="хх:хх:хх:хх:хх:хх" value="<?=htmlspecialchars($cur['mac'] ?? '')?>" required>
                 </div>
             </div>
 
@@ -497,7 +497,7 @@ usort($arp_entries, function($a, $b) {
             <div class="form-group">
                 <label class="col-sm-2 control-label">Description</label>
                 <div class="col-sm-6">
-                    <input type="text" class="form-control" name="descr" id="descr_input" placeholder="hostX" value="<?=htmlspecialchars($cur['descr'] ?? '')?>">
+                    <input type="text" class="form-control" name="descr" id="descr_input" placeholder="A description for administrative reference..." value="<?=htmlspecialchars($cur['descr'] ?? '')?>">
                 </div>
             </div>
 
