@@ -129,6 +129,22 @@ if ($_POST) {
         write_config("Cleared all Firewall MAC Filter rules (pending apply)");
         header("Location: firewall_mac_filter.php?dirty=1");
         exit;
+    } elseif (isset($_POST['reorder_rules']) && !empty($_POST['new_order'])) {
+        $order = explode(',', $_POST['new_order']);
+        $reordered = array();
+        foreach ($order as $old_idx) {
+            $idx = intval($old_idx);
+            if (isset($a_rules[$idx])) {
+                $reordered[] = $a_rules[$idx];
+            }
+        }
+        if (count($reordered) === count($a_rules)) {
+            ensure_snapshot_exists($a_rules);
+            $a_rules = $reordered;
+            write_config("Reordered Firewall MAC Filter rules (pending apply)");
+            header("Location: firewall_mac_filter.php?dirty=1");
+            exit;
+        }
     } elseif (isset($_POST['import_rules'])) {
         if (isset($_FILES['import_file']) && $_FILES['import_file']['error'] === UPLOAD_ERR_OK) {
             $raw = file_get_contents($_FILES['import_file']['tmp_name']);
@@ -434,6 +450,19 @@ usort($arp_entries, function($a, $b) {
     min-width: 135px;
     text-align: center;
 }
+#mac_rules_tbody tr[data-rule-idx] {
+    cursor: move;
+}
+.mac-drag-handle {
+    color: #999;
+    cursor: move;
+    width: 24px;
+    text-align: center;
+}
+.ui-sortable-helper {
+    background: #fcf8e3 !important;
+    box-shadow: 0 3px 10px rgba(0,0,0,0.18);
+}
 </style>
 
 <form action="firewall_mac_filter.php" method="post" class="form-horizontal" id="mac_rule_form">
@@ -537,12 +566,18 @@ usort($arp_entries, function($a, $b) {
     </div>
 </form>
 
+<form action="firewall_mac_filter.php" method="post" id="reorder_form" style="display:none;">
+    <input type="hidden" name="reorder_rules" value="1">
+    <input type="hidden" name="new_order" id="new_order_input" value="">
+</form>
+
 <div class="panel panel-default">
     <div class="panel-heading"><h2 class="panel-title">Configured MAC Filter Rules</h2></div>
     <div class="panel-body table-responsive">
         <table class="table table-striped table-hover table-condensed">
             <thead>
                 <tr>
+                    <th style="width: 24px;"></th>
                     <th>Status</th>
                     <th>MAC Address</th>
                     <th>Block Type</th>
@@ -551,12 +586,13 @@ usort($arp_entries, function($a, $b) {
                     <th>Actions</th>
                 </tr>
             </thead>
-            <tbody>
+            <tbody id="mac_rules_tbody">
             <?php if (empty($a_rules)): ?>
-                <tr><td colspan="6" class="text-center text-muted">No MAC filter rules configured yet.</td></tr>
+                <tr><td colspan="7" class="text-center text-muted">No MAC filter rules configured yet.</td></tr>
             <?php else: ?>
                 <?php foreach ($a_rules as $idx => $r): ?>
-                <tr class="<?=($edit_id === $idx) ? 'info' : ((($r['disabled'] ?? 'no') === 'yes') ? 'text-muted' : '')?>">
+                <tr data-rule-idx="<?=$idx?>" class="<?=($edit_id === $idx) ? 'info' : ((($r['disabled'] ?? 'no') === 'yes') ? 'text-muted' : '')?>">
+                    <td class="mac-drag-handle" title="Drag to reorder"><i class="fa fa-arrows-v"></i></td>
                     <td>
                         <a href="?act=toggle&id=<?=$idx?>" title="Toggle Enable/Disable">
                             <?php if (($r['disabled'] ?? 'no') === 'yes'): ?>
@@ -656,6 +692,40 @@ function toggleImportBox() {
         stripPfsenseConfirms();
     }
     setTimeout(stripPfsenseConfirms, 300);
+
+    function initDragSort() {
+        if (!window.jQuery || !jQuery.fn.sortable) return;
+        var tbody = jQuery('#mac_rules_tbody');
+        if (tbody.find('tr[data-rule-idx]').length < 2) return;
+
+        tbody.sortable({
+            axis: 'y',
+            containment: 'parent',
+            cursor: 'move',
+            cancel: 'a, button, input, select',
+            helper: function(e, tr) {
+                var originals = tr.children();
+                var helper = tr.clone();
+                helper.children().each(function(index) {
+                    jQuery(this).width(originals.eq(index).width());
+                });
+                return helper;
+            },
+            update: function() {
+                var order = [];
+                tbody.find('tr[data-rule-idx]').each(function() {
+                    order.push(jQuery(this).attr('data-rule-idx'));
+                });
+                document.getElementById('new_order_input').value = order.join(',');
+                document.getElementById('reorder_form').submit();
+            }
+        });
+    }
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', initDragSort);
+    } else {
+        initDragSort();
+    }
 
     function initSearchCombo(items, inputId, clearId, otherInputId, emptyMsg) {
         var searchInput = document.getElementById(inputId);
