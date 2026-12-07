@@ -5,8 +5,8 @@ Layer 2 MAC address filtering (ipfw) GUI addon for pfSense with DHCP and ARP sea
 
 - **Native pfSense GUI Integration:** Adds a **Firewall → MAC Filter** menu entry in the pfSense webGUI, storing all rules directly in `/conf/config.xml`.
 - **Multiple Block Modes:**
-  - **IPv6 Only (`0x86dd`):** Drop all IPv6 traffic for a specific MAC (useful for forcing dual-stack devices onto IPv4 routing/VPN policies).
-  - **IPv4 Only (`0x0800`):** Drop all IPv4 traffic while keeping IPv6 active.
+  - **IPv6 (`0x86dd`):** Drop all IPv6 traffic for a specific MAC (useful for forcing dual-stack devices onto IPv4 routing/VPN policies).
+  - **IPv4 (`0x0800`):** Drop all IPv4 traffic while keeping IPv6 active.
   - **Full L2 Ban:** Drop all Ethernet frames (ARP, IPv4, IPv6) for complete network isolation.
   - **Specific Port (`TCP`/`UDP`):** Block traffic to a specific port (e.g., `UDP/53` or `TCP/53` to prevent hardcoded DNS bypass).
 - **Interface Scoping:** Apply rules globally across all kernel interfaces (`Any`) or restrict them to a specific physical port or VLAN subinterface.
