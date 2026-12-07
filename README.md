@@ -10,7 +10,7 @@ Layer 2 MAC address filtering (ipfw) GUI addon for pfSense with DHCP and ARP sea
   - **Full L2 Ban:** Drop all Ethernet frames (ARP, IPv4, IPv6) for complete network isolation.
   - **Specific Port (`TCP`/`UDP`):** Block traffic to a specific port (e.g., `UDP/53` or `TCP/53` to prevent hardcoded DNS bypass).
 - **Interface Scoping:** Apply rules globally across all kernel interfaces (`Any`) or restrict them to a specific physical port or VLAN subinterface.
-- **Live DHCP & ARP Search/Pick:** Instantly search and auto-fill MAC addresses and hostnames from your configured **DHCP Static Mappings** or the live **ARP Table**.
+- **DHCP & ARP Search/Pick:** Instantly search and auto-fill MAC addresses and hostnames from your configured **DHCP Static Mappings** or the live **ARP Table**.
 - **Safe Workflow & Backup:**
   - Staged **Apply Changes / Cancel** workflow (reverts unapplied edits without losing disabled rules).
   - One-click **Export JSON** and **Import JSON** (`Merge` or `Replace` modes).
