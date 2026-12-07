@@ -63,17 +63,21 @@ function apply_mac_filter_rules($rules) {
                 $filter_out = "all from any to any MAC {$mac} any {$via} layer2";
                 break;
             case 'port':
-                $proto = ($r['proto'] === 'tcp') ? 'tcp' : 'udp';
+                $protos = (($r['proto'] ?? 'udp') === 'both')
+                    ? array('tcp', 'udp')
+                    : array(($r['proto'] === 'tcp') ? 'tcp' : 'udp');
                 $port = intval($r['port']);
                 if ($port < 1 || $port > 65535) continue 2;
                 $ipver = $r['ipver'] ?? 'both';
-                if ($ipver === 'ipv4' || $ipver === 'both') {
-                    mwexec("/sbin/ipfw -q add " . ($rule_num++) . " set 5 deny {$proto} from any to any {$port} MAC any {$mac} {$via} layer2");
-                    mwexec("/sbin/ipfw -q add " . ($rule_num++) . " set 5 deny {$proto} from any to any {$port} MAC {$mac} any {$via} layer2");
-                }
-                if ($ipver === 'ipv6' || $ipver === 'both') {
-                    mwexec("/sbin/ipfw -q add " . ($rule_num++) . " set 5 deny ip6 from any to any {$port} proto {$proto} MAC any {$mac} {$via} layer2");
-                    mwexec("/sbin/ipfw -q add " . ($rule_num++) . " set 5 deny ip6 from any to any {$port} proto {$proto} MAC {$mac} any {$via} layer2");
+                foreach ($protos as $proto) {
+                    if ($ipver === 'ipv4' || $ipver === 'both') {
+                        mwexec("/sbin/ipfw -q add " . ($rule_num++) . " set 5 deny {$proto} from any to any {$port} MAC any {$mac} {$via} layer2");
+                        mwexec("/sbin/ipfw -q add " . ($rule_num++) . " set 5 deny {$proto} from any to any {$port} MAC {$mac} any {$via} layer2");
+                    }
+                    if ($ipver === 'ipv6' || $ipver === 'both') {
+                        mwexec("/sbin/ipfw -q add " . ($rule_num++) . " set 5 deny ip6 from any to any {$port} proto {$proto} MAC any {$mac} {$via} layer2");
+                        mwexec("/sbin/ipfw -q add " . ($rule_num++) . " set 5 deny ip6 from any to any {$port} proto {$proto} MAC {$mac} any {$via} layer2");
+                    }
                 }
                 continue 2;
             default:
@@ -115,7 +119,7 @@ if (isset($_GET['act']) && $_GET['act'] === 'counters') {
     $out = array();
     exec("/sbin/ipfw -S show 2>/dev/null | grep 'set 5'", $out);
     header('Content-Type: text/plain; charset=utf-8');
-    $hdr = sprintf("%-5s %10s %12s  %s\n", "Rule", "Packets", "Bytes", "Rule Definition") . str_repeat("-", 118) . "\n"; echo empty($out) ? "No active rules in ipfw set 5." : $hdr . implode("\n", $out);
+    echo empty($out) ? "No active rules in ipfw set 5." : implode("\n", $out);
     exit;
 }
 
@@ -137,6 +141,23 @@ if ($_POST) {
     } elseif (isset($_POST['force_reload'])) {
         apply_mac_filter_rules($a_rules);
         header("Location: firewall_mac_filter.php?applied=1");
+        exit;
+    } elseif (isset($_POST['delete_selected']) && !empty($_POST['rule_ids']) && is_array($_POST['rule_ids'])) {
+        ensure_snapshot_exists($a_rules);
+        foreach (array_map('intval', $_POST['rule_ids']) as $did) { unset($a_rules[$did]); }
+        $a_rules = array_values($a_rules);
+        write_config("Deleted selected Firewall MAC Filter rules (pending apply)");
+        header("Location: firewall_mac_filter.php?dirty=1");
+        exit;
+    } elseif (isset($_POST['toggle_selected']) && !empty($_POST['rule_ids']) && is_array($_POST['rule_ids'])) {
+        ensure_snapshot_exists($a_rules);
+        foreach (array_map('intval', $_POST['rule_ids']) as $tid) {
+            if (isset($a_rules[$tid])) {
+                $a_rules[$tid]['disabled'] = (($a_rules[$tid]['disabled'] ?? 'no') === 'yes') ? 'no' : 'yes';
+            }
+        }
+        write_config("Toggled selected Firewall MAC Filter rules (pending apply)");
+        header("Location: firewall_mac_filter.php?dirty=1");
         exit;
     } elseif (isset($_POST['reset_all'])) {
         ensure_snapshot_exists($a_rules);
@@ -172,8 +193,8 @@ if ($_POST) {
                     $norm = normalize_mac_address($item['mac']);
                     if (!$norm) continue;
                     $type = in_array($item['type'] ?? '', array('ipv6', 'ipv4', 'all', 'port')) ? $item['type'] : 'ipv6';
-                    $proto = (($item['proto'] ?? '') === 'tcp') ? 'tcp' : 'udp';
-					$ipver = in_array($item['ipver'] ?? '', array('both', 'ipv4', 'ipv6')) ? $item['ipver'] : 'both';
+                    $proto = in_array($item['proto'] ?? '', array('both', 'tcp', 'udp')) ? $item['proto'] : 'udp';
+                    $ipver = in_array($item['ipver'] ?? '', array('both', 'ipv4', 'ipv6')) ? $item['ipver'] : 'both';
                     $port = ($type === 'port') ? strval(max(1, min(65535, intval($item['port'] ?? 53)))) : '';
                     $valid_rules[] = array(
                         'mac' => $norm,
@@ -192,7 +213,7 @@ if ($_POST) {
                     foreach ($valid_rules as $vr) {
                         $dup = false;
                         foreach ($a_rules as $existing) {
-                            if ($existing['mac'] === $vr['mac'] && $existing['type'] === $vr['type'] && $existing['interface'] === $vr['interface'] && ($existing['port'] ?? '') === $vr['port'] && ($existing['ipver'] ?? 'both') === $vr['ipver']) {
+                            if ($existing['mac'] === $vr['mac'] && $existing['type'] === $vr['type'] && $existing['interface'] === $vr['interface'] && ($existing['port'] ?? '') === $vr['port'] && ($existing['proto'] ?? 'udp') === $vr['proto'] && ($existing['ipver'] ?? 'both') === $vr['ipver']) {
                                 $dup = true;
                                 break;
                             }
@@ -226,27 +247,14 @@ if ($_POST) {
                 $input_errors[] = gettext("Port must be between 1 and 65535.");
             }
         }
-        if (!$input_errors) {
-            $new_type = $_POST['type'];
-            $new_iface = $_POST['interface'] ?? 'any';
-            $new_port = ($new_type === 'port') ? strval(intval($_POST['port'])) : '';
-            $new_proto = ($_POST['proto'] ?? 'udp') === 'tcp' ? 'tcp' : 'udp';
-
-            foreach ($a_rules as $idx => $existing) {
-                if ($edit_post_id !== null && $idx === $edit_post_id) continue;
-                if ($existing['mac'] === $norm_mac && $existing['type'] === $new_type && $existing['interface'] === $new_iface && ($existing['port'] ?? '') === $new_port && ($existing['proto'] ?? 'udp') === $new_proto && ($existing['ipver'] ?? 'both') === ($_POST['ipver'] ?? 'both')) {
-                    $input_errors[] = gettext("A rule with this MAC address, block type, and interface already exists.");
-                    break;
-                }
-            }
-        }
 
         if (!$input_errors) {
             ensure_snapshot_exists($a_rules);
             $rule = array(
                 'mac' => $norm_mac,
                 'type' => $_POST['type'],
-                'proto' => ($_POST['proto'] ?? 'udp') === 'tcp' ? 'tcp' : 'udp', 'ipver' => in_array($_POST['ipver'] ?? '', array('both', 'ipv4', 'ipv6')) ? $_POST['ipver'] : 'both',
+                'proto' => in_array($_POST['proto'] ?? '', array('both', 'tcp', 'udp')) ? $_POST['proto'] : 'udp',
+                'ipver' => in_array($_POST['ipver'] ?? '', array('both', 'ipv4', 'ipv6')) ? $_POST['ipver'] : 'both',
                 'port' => ($_POST['type'] === 'port') ? strval(intval($_POST['port'])) : '',
                 'interface' => $_POST['interface'] ?? 'any',
                 'descr' => trim($_POST['descr'] ?? ''),
@@ -255,7 +263,7 @@ if ($_POST) {
             if ($edit_post_id !== null) {
                 $a_rules[$edit_post_id] = $rule;
             } else {
-                $a_rules[] = $rule;
+                array_unshift($a_rules, $rule);
             }
             write_config("Updated Firewall MAC Filter rules (pending apply)");
             header("Location: firewall_mac_filter.php?dirty=1");
@@ -278,6 +286,36 @@ if (isset($_GET['act']) && $_GET['act'] === 'toggle' && isset($_GET['id']) && is
     $tid = intval($_GET['id']);
     $a_rules[$tid]['disabled'] = (($a_rules[$tid]['disabled'] ?? 'no') === 'yes') ? 'no' : 'yes';
     write_config("Toggled Firewall MAC Filter rule (pending apply)");
+    header("Location: firewall_mac_filter.php?dirty=1");
+    exit;
+}
+
+if (isset($_GET['act']) && $_GET['act'] === 'dup' && isset($_GET['id']) && isset($a_rules[intval($_GET['id'])])) {
+    ensure_snapshot_exists($a_rules);
+    $did = intval($_GET['id']);
+    $copy = $a_rules[$did];
+    $base = trim(preg_replace('/\s*\(\d+\)$/', '', $copy['descr'] ?? ''));
+    $existing_descrs = array();
+    foreach ($a_rules as $er) {
+        $existing_descrs[] = trim($er['descr'] ?? '');
+    }
+    $n = 1;
+    do {
+        $cand = ($base !== '' ? $base . ' ' : '') . '(' . $n . ')';
+        $n++;
+    } while (in_array($cand, $existing_descrs));
+    $copy['descr'] = $cand;
+    $insert_pos = $did + 1;
+    while ($insert_pos < count($a_rules)) {
+        $next_base = trim(preg_replace('/\s*\(\d+\)$/', '', $a_rules[$insert_pos]['descr'] ?? ''));
+        if ($next_base === $base) {
+            $insert_pos++;
+        } else {
+            break;
+        }
+    }
+    array_splice($a_rules, $insert_pos, 0, array($copy));
+    write_config("Duplicated Firewall MAC Filter rule (pending apply)");
     header("Location: firewall_mac_filter.php?dirty=1");
     exit;
 }
@@ -337,7 +375,6 @@ foreach (get_configured_interface_with_descr() as $ifent => $ifdesc) {
     }
 }
 
-// 1. Collect DHCP Static Mappings
 $dhcp_leases = array();
 $mac_to_name = array();
 if (isset($config['dhcpd']) && is_array($config['dhcpd'])) {
@@ -374,7 +411,6 @@ usort($dhcp_leases, function($a, $b) {
     return strcasecmp($a['display'], $b['display']);
 });
 
-// 2. Collect Live ARP Table entries (arp -an)
 $arp_entries = array();
 $arp_raw = array();
 exec("/usr/sbin/arp -an 2>/dev/null", $arp_raw);
@@ -518,8 +554,9 @@ usort($arp_entries, function($a, $b) {
                 <label class="col-sm-2 control-label">Protocol / Port</label>
                 <div class="col-sm-2">
                     <select class="form-control" name="proto">
-                        <option value="udp" <?=(($cur['proto'] ?? 'udp') === 'udp') ? 'selected' : ''?>>UDP</option>
-                        <option value="tcp" <?=(($cur['proto'] ?? '') === 'tcp') ? 'selected' : ''?>>TCP</option>
+                        <option value="both" <?=(($cur['proto'] ?? 'udp') === 'both') ? 'selected' : ''?>>TCP + UDP</option>
+                        <option value="udp"  <?=(($cur['proto'] ?? 'udp') === 'udp') ? 'selected' : ''?>>UDP</option>
+                        <option value="tcp"  <?=(($cur['proto'] ?? '') === 'tcp') ? 'selected' : ''?>>TCP</option>
                     </select>
                 </div>
                 <div class="col-sm-2">
@@ -578,9 +615,11 @@ usort($arp_entries, function($a, $b) {
 
             <div class="form-group">
                 <div class="col-sm-offset-2 col-sm-10">
-                    <button type="submit" name="add_rule" class="btn btn-primary no-confirm"><i class="fa fa-save"></i> <?=($edit_id !== null) ? "Update Rule" : "Add Rule"?></button>
+                    <button type="submit" name="add_rule" class="btn btn-primary no-confirm mac-action-btn"><?=($edit_id !== null) ? "Update" : "Add"?></button>
                     <?php if ($edit_id !== null): ?>
-                        <a href="firewall_mac_filter.php<?=($dirty ? '?dirty=1' : '')?>" class="btn btn-default">Cancel Edit</a>
+                        <a href="firewall_mac_filter.php<?=($dirty ? '?dirty=1' : '')?>" class="btn btn-warning mac-action-btn">Cancel</a>
+                    <?php else: ?>
+                        <button type="button" id="btn_cancel_form" class="btn btn-warning mac-action-btn" disabled>Cancel</button>
                     <?php endif; ?>
                 </div>
             </div>
@@ -600,21 +639,23 @@ usort($arp_entries, function($a, $b) {
             <thead>
                 <tr>
                     <th style="width: 24px;"></th>
+                    <th style="width: 24px;"><input type="checkbox" id="select_all_rules" title="Select all"></th>
                     <th>Status</th>
                     <th>MAC Address</th>
                     <th>Block Type</th>
                     <th>Interface</th>
                     <th>Description</th>
-                    <th>Actions</th>
+                    <th style="width: 90px;">Actions</th>
                 </tr>
             </thead>
             <tbody id="mac_rules_tbody">
             <?php if (empty($a_rules)): ?>
-                <tr><td colspan="7" class="text-center text-muted">No MAC filter rules configured yet.</td></tr>
+                <tr><td colspan="8" class="text-center text-muted">No MAC filter rules configured yet.</td></tr>
             <?php else: ?>
                 <?php foreach ($a_rules as $idx => $r): ?>
                 <tr data-rule-idx="<?=$idx?>" class="<?=($edit_id === $idx) ? 'info' : ((($r['disabled'] ?? 'no') === 'yes') ? 'text-muted' : '')?>">
                     <td class="mac-drag-handle" title="Drag to reorder"><i class="fa fa-arrows-v"></i></td>
+                    <td><input type="checkbox" class="rule-select-cb" value="<?=$idx?>"></td>
                     <td>
                         <a href="?act=toggle&id=<?=$idx?>" title="Toggle Enable/Disable">
                             <?php if (($r['disabled'] ?? 'no') === 'yes'): ?>
@@ -630,13 +671,14 @@ usort($arp_entries, function($a, $b) {
                         if ($r['type'] === 'ipv6') echo "IPv6";
                         elseif ($r['type'] === 'ipv4') echo "IPv4";
                         elseif ($r['type'] === 'all') echo "Full L2 Ban";
-                        elseif ($r['type'] === 'port') { $v = ($r['ipver'] ?? 'both'); $vl = ($v === 'ipv4') ? ' (IPv4)' : (($v === 'ipv6') ? ' (IPv6)' : ''); echo strtoupper(htmlspecialchars($r['proto'])) . "/" . intval($r['port']) . $vl; }
+                        elseif ($r['type'] === 'port') { $p = (($r['proto'] ?? 'udp') === 'both') ? 'TCP+UDP' : strtoupper(htmlspecialchars($r['proto'])); $v = ($r['ipver'] ?? 'both'); $vl = ($v === 'ipv4') ? ' (IPv4)' : (($v === 'ipv6') ? ' (IPv6)' : ''); echo $p . "/" . intval($r['port']) . $vl; }
                         ?>
                     </td>
                     <td><?=htmlspecialchars($iflist[$r['interface']] ?? $r['interface'])?></td>
                     <td><?=htmlspecialchars($r['descr'] ?? '')?></td>
-                    <td>
+                    <td style="white-space: nowrap;">
                         <a href="?act=edit&id=<?=$idx?><?=($dirty ? '&dirty=1' : '')?>" class="btn btn-xs btn-info" title="Edit"><i class="fa fa-pencil"></i></a>
+                        <a href="?act=dup&id=<?=$idx?><?=($dirty ? '&dirty=1' : '')?>" class="btn btn-xs btn-primary" title="Duplicate"><i class="fa fa-clone"></i></a>
                         <a href="?act=del&id=<?=$idx?>" class="btn btn-xs btn-danger mac-del-link" title="Delete"><i class="fa fa-trash"></i></a>
                     </td>
                 </tr>
@@ -653,8 +695,14 @@ usort($arp_entries, function($a, $b) {
     </form>
     <a href="?act=export" class="btn btn-info mac-action-btn"><i class="fa fa-download"></i> Export JSON</a>
     <button type="button" class="btn btn-warning mac-action-btn" onclick="toggleImportBox()"><i class="fa fa-upload"></i> Import JSON</button>
+    <button type="button" class="btn btn-primary no-confirm mac-action-btn" id="btn_toggle_selected" disabled><i class="fa fa-ban"></i> Toggle</button>
+    <button type="button" class="btn btn-danger no-confirm mac-action-btn" id="btn_delete_selected" disabled><i class="fa fa-trash"></i> Delete</button>
+    <form action="firewall_mac_filter.php" method="post" id="bulk_action_form" style="display:none;">
+        <input type="hidden" name="bulk_action" id="bulk_action_name" value="">
+        <div id="bulk_action_inputs"></div>
+    </form>
     <form action="firewall_mac_filter.php" method="post" style="margin:0;">
-        <button type="submit" name="reset_all" class="btn btn-danger no-confirm mac-action-btn" id="btn_reset_all"><i class="fa fa-trash-o"></i> Reset</button>
+        <button type="submit" name="reset_all" class="btn btn-danger no-confirm mac-action-btn" id="btn_reset_all"><i class="fa fa-eraser"></i> Reset</button>
     </form>
 </div>
 
@@ -678,14 +726,15 @@ usort($arp_entries, function($a, $b) {
 </div>
 
 <div class="panel panel-default">
-    <div class="panel-heading" style="display:flex; justify-content:space-between; align-items:center;">
-        <h2 class="panel-title">Live Kernel Counters</h2>
-        <label style="margin:0; font-weight:normal; font-size:12px; cursor:pointer;">
+    <div class="panel-heading" style="display:flex; justify-content:space-between; align-items:center; cursor:pointer;" onclick="if(event.target.tagName !== 'INPUT' && event.target.tagName !== 'LABEL') toggleCountersPanel()">
+        <h2 class="panel-title"><i class="fa fa-chevron-right" id="counters_chevron" style="margin-right:6px;"></i>Live Kernel Counters</h2>
+        <label style="margin:0; font-weight:normal; font-size:12px; cursor:pointer;" onclick="event.stopPropagation();">
             <input type="checkbox" id="auto_refresh_counters" checked> Auto-refresh (3s)
         </label>
     </div>
-    <div class="panel-body">
-        <pre id="ipfw_counters_pre" style="margin:0;"><?php if (empty($ipfw_out)) { echo "No active rules in ipfw set 5."; } else { $hdr = sprintf("%-5s %10s %12s  %s\n", "Rule", "Packets", "Bytes", "Rule Definition") . str_repeat("-", 118) . "\n"; echo htmlspecialchars($hdr . implode("\n", $ipfw_out)); } ?></pre>
+    <div class="panel-body" id="counters_panel_body" style="display:none;">
+        <div style="font-family: Menlo, Monaco, Consolas, 'Courier New', monospace; font-size: 13px; font-weight: bold; padding: 0 9.5px 6px 9.5px; margin-bottom: 6px; border-bottom: 1px solid #ddd; white-space: pre; overflow-x: auto;"><?=sprintf("%-5s %10s %12s  %s", "Rule", "Packets", "Bytes", "Rule Definition")?></div>
+        <pre id="ipfw_counters_pre" style="margin:0; border:none; background:transparent; padding-top:0;"><?=empty($ipfw_out) ? "No active rules in ipfw set 5." : htmlspecialchars(implode("\n", $ipfw_out))?></pre>
     </div>
 </div>
 
@@ -703,6 +752,29 @@ function toggleImportBox() {
     var box = document.getElementById('import_panel');
     box.style.display = (box.style.display === 'none') ? 'block' : 'none';
 }
+
+function toggleCountersPanel() {
+    var body = document.getElementById('counters_panel_body');
+    var icon = document.getElementById('counters_chevron');
+    if (!body) return;
+    var isHidden = (body.style.display === 'none');
+    body.style.display = isHidden ? 'block' : 'none';
+    if (icon) {
+        icon.className = isHidden ? 'fa fa-chevron-down' : 'fa fa-chevron-right';
+    }
+    try { sessionStorage.setItem('mac_counters_open', isHidden ? '1' : '0'); } catch(e) {}
+}
+
+(function() {
+    try {
+        if (sessionStorage.getItem('mac_counters_open') === '1') {
+            var body = document.getElementById('counters_panel_body');
+            var icon = document.getElementById('counters_chevron');
+            if (body) body.style.display = 'block';
+            if (icon) icon.className = 'fa fa-chevron-down';
+        }
+    } catch(e) {}
+})();
 
 (function() {
     function stripPfsenseConfirms() {
@@ -802,6 +874,7 @@ function toggleImportBox() {
                         e.preventDefault();
                         document.getElementById('mac_input').value = this.getAttribute('data-mac');
                         document.getElementById('descr_input').value = this.getAttribute('data-descr');
+                        document.getElementById('mac_input').dispatchEvent(new Event('input', { bubbles: true }));
                         searchInput.value = this.getAttribute('data-display');
                         updateClearBtn();
                         var otherInput = document.getElementById(otherInputId);
@@ -867,7 +940,8 @@ function toggleImportBox() {
     setInterval(function() {
         var cb = document.getElementById('auto_refresh_counters');
         var pre = document.getElementById('ipfw_counters_pre');
-        if (!cb || !cb.checked || !pre || document.hidden) return;
+        var body = document.getElementById('counters_panel_body');
+        if (!cb || !cb.checked || !pre || !body || body.style.display === 'none' || document.hidden) return;
         fetch('firewall_mac_filter.php?act=counters', { credentials: 'same-origin' })
             .then(function(r) { return r.ok ? r.text() : null; })
             .then(function(txt) {
@@ -878,6 +952,103 @@ function toggleImportBox() {
             .catch(function() {});
     }, 3000);
 
+
+    (function() {
+        var selAll = document.getElementById('select_all_rules');
+        var btnDelSel = document.getElementById('btn_delete_selected');
+        var btnTogSel = document.getElementById('btn_toggle_selected');
+
+        function updateBulkBtns() {
+            var checked = document.querySelectorAll('.rule-select-cb:checked');
+            var none = (checked.length === 0);
+            if (btnDelSel) btnDelSel.disabled = none;
+            if (btnTogSel) btnTogSel.disabled = none;
+            if (selAll) {
+                var all = document.querySelectorAll('.rule-select-cb');
+                selAll.checked = (all.length > 0 && checked.length === all.length);
+            }
+        }
+
+        function submitBulk(actionName) {
+            var form = document.getElementById('bulk_action_form');
+            var actInp = document.getElementById('bulk_action_name');
+            var box = document.getElementById('bulk_action_inputs');
+            if (!form || !actInp || !box) return;
+            actInp.name = actionName;
+            actInp.value = '1';
+            box.innerHTML = '';
+            document.querySelectorAll('.rule-select-cb:checked').forEach(function(cb) {
+                var inp = document.createElement('input');
+                inp.type = 'hidden'; inp.name = 'rule_ids[]'; inp.value = cb.value;
+                box.appendChild(inp);
+            });
+            form.submit();
+        }
+
+        if (selAll) {
+            selAll.addEventListener('change', function() {
+                document.querySelectorAll('.rule-select-cb').forEach(function(cb) { cb.checked = selAll.checked; });
+                updateBulkBtns();
+            });
+        }
+        document.querySelectorAll('.rule-select-cb').forEach(function(cb) {
+            cb.addEventListener('change', updateBulkBtns);
+        });
+        if (btnDelSel) {
+            btnDelSel.addEventListener('click', function() { submitBulk('delete_selected'); });
+        }
+        if (btnTogSel) {
+            btnTogSel.addEventListener('click', function() { submitBulk('toggle_selected'); });
+        }
+    })();
+
+    (function() {
+        var form = document.getElementById('mac_rule_form');
+        var btnCancel = document.getElementById('btn_cancel_form');
+        if (!form || !btnCancel) return;
+
+        function checkFormDirty() {
+            var mac = (document.getElementById('mac_input').value || '').trim();
+            var descr = (document.getElementById('descr_input').value || '').trim();
+            var type = document.getElementById('block_type').value;
+            var iface = form.querySelector('[name="interface"]').value;
+            var dis = form.querySelector('[name="disabled"]').checked;
+            var port = (form.querySelector('[name="port"]').value || '').trim();
+            var dhcp = document.getElementById('dhcp_search') ? document.getElementById('dhcp_search').value : '';
+            var arp = document.getElementById('arp_search') ? document.getElementById('arp_search').value : '';
+
+            var isModified = (mac !== '' || descr !== '' || type !== 'ipv6' || iface !== 'any' || dis || port !== '' || dhcp !== '' || arp !== '');
+            btnCancel.disabled = !isModified;
+        }
+
+        form.addEventListener('input', checkFormDirty);
+        form.addEventListener('change', checkFormDirty);
+
+        btnCancel.addEventListener('click', function() {
+            form.reset();
+            document.getElementById('mac_input').value = '';
+            document.getElementById('descr_input').value = '';
+            document.getElementById('block_type').value = 'ipv6';
+            form.querySelector('[name="proto"]').value = 'udp';
+            form.querySelector('[name="ipver"]').value = 'both';
+            form.querySelector('[name="port"]').value = '';
+            form.querySelector('[name="interface"]').value = 'any';
+            form.querySelector('[name="disabled"]').checked = false;
+            togglePortFields();
+
+            ['dhcp_search', 'arp_search'].forEach(function(id) {
+                var inp = document.getElementById(id);
+                if (inp) {
+                    inp.value = '';
+                    var clr = inp.parentNode.querySelector('.combo-clear-btn');
+                    if (clr) clr.style.display = 'none';
+                }
+            });
+            btnCancel.disabled = true;
+        });
+
+        checkFormDirty();
+    })();
 </script>
 
 <?php include("foot.inc"); ?>
