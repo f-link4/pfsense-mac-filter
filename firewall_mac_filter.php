@@ -66,9 +66,16 @@ function apply_mac_filter_rules($rules) {
                 $proto = ($r['proto'] === 'tcp') ? 'tcp' : 'udp';
                 $port = intval($r['port']);
                 if ($port < 1 || $port > 65535) continue 2;
-                $filter_in = "{$proto} from any to any {$port} MAC any {$mac} {$via} layer2";
-                $filter_out = "{$proto} from any to any {$port} MAC {$mac} any {$via} layer2";
-                break;
+                $ipver = $r['ipver'] ?? 'both';
+                if ($ipver === 'ipv4' || $ipver === 'both') {
+                    mwexec("/sbin/ipfw -q add " . ($rule_num++) . " set 5 deny {$proto} from any to any {$port} MAC any {$mac} {$via} layer2");
+                    mwexec("/sbin/ipfw -q add " . ($rule_num++) . " set 5 deny {$proto} from any to any {$port} MAC {$mac} any {$via} layer2");
+                }
+                if ($ipver === 'ipv6' || $ipver === 'both') {
+                    mwexec("/sbin/ipfw -q add " . ($rule_num++) . " set 5 deny ip6 from any to any {$port} proto {$proto} MAC any {$mac} {$via} layer2");
+                    mwexec("/sbin/ipfw -q add " . ($rule_num++) . " set 5 deny ip6 from any to any {$port} proto {$proto} MAC {$mac} any {$via} layer2");
+                }
+                continue 2;
             default:
                 continue 2;
         }
@@ -108,7 +115,7 @@ if (isset($_GET['act']) && $_GET['act'] === 'counters') {
     $out = array();
     exec("/sbin/ipfw -S show 2>/dev/null | grep 'set 5'", $out);
     header('Content-Type: text/plain; charset=utf-8');
-    echo empty($out) ? "No active rules in ipfw set 5." : implode("\n", $out);
+    $hdr = sprintf("%-5s %10s %12s  %s\n", "Rule", "Packets", "Bytes", "Rule Definition") . str_repeat("-", 75) . "\n"; echo empty($out) ? "No active rules in ipfw set 5." : $hdr . implode("\n", $out);
     exit;
 }
 
@@ -166,11 +173,13 @@ if ($_POST) {
                     if (!$norm) continue;
                     $type = in_array($item['type'] ?? '', array('ipv6', 'ipv4', 'all', 'port')) ? $item['type'] : 'ipv6';
                     $proto = (($item['proto'] ?? '') === 'tcp') ? 'tcp' : 'udp';
+					$ipver = in_array($item['ipver'] ?? '', array('both', 'ipv4', 'ipv6')) ? $item['ipver'] : 'both';
                     $port = ($type === 'port') ? strval(max(1, min(65535, intval($item['port'] ?? 53)))) : '';
                     $valid_rules[] = array(
                         'mac' => $norm,
                         'type' => $type,
                         'proto' => $proto,
+                        'ipver' => $ipver,
                         'port' => $port,
                         'interface' => !empty($item['interface']) ? $item['interface'] : 'any',
                         'descr' => strval($item['descr'] ?? ''),
@@ -183,7 +192,7 @@ if ($_POST) {
                     foreach ($valid_rules as $vr) {
                         $dup = false;
                         foreach ($a_rules as $existing) {
-                            if ($existing['mac'] === $vr['mac'] && $existing['type'] === $vr['type'] && $existing['interface'] === $vr['interface'] && ($existing['port'] ?? '') === $vr['port']) {
+                            if ($existing['mac'] === $vr['mac'] && $existing['type'] === $vr['type'] && $existing['interface'] === $vr['interface'] && ($existing['port'] ?? '') === $vr['port'] && ($existing['ipver'] ?? 'both') === $vr['ipver']) {
                                 $dup = true;
                                 break;
                             }
@@ -225,7 +234,7 @@ if ($_POST) {
 
             foreach ($a_rules as $idx => $existing) {
                 if ($edit_post_id !== null && $idx === $edit_post_id) continue;
-                if ($existing['mac'] === $norm_mac && $existing['type'] === $new_type && $existing['interface'] === $new_iface && ($existing['port'] ?? '') === $new_port && ($existing['proto'] ?? 'udp') === $new_proto) {
+                if ($existing['mac'] === $norm_mac && $existing['type'] === $new_type && $existing['interface'] === $new_iface && ($existing['port'] ?? '') === $new_port && ($existing['proto'] ?? 'udp') === $new_proto && ($existing['ipver'] ?? 'both') === ($_POST['ipver'] ?? 'both')) {
                     $input_errors[] = gettext("A rule with this MAC address, block type, and interface already exists.");
                     break;
                 }
@@ -237,7 +246,7 @@ if ($_POST) {
             $rule = array(
                 'mac' => $norm_mac,
                 'type' => $_POST['type'],
-                'proto' => ($_POST['proto'] ?? 'udp') === 'tcp' ? 'tcp' : 'udp',
+                'proto' => ($_POST['proto'] ?? 'udp') === 'tcp' ? 'tcp' : 'udp', 'ipver' => in_array($_POST['ipver'] ?? '', array('both', 'ipv4', 'ipv6')) ? $_POST['ipver'] : 'both',
                 'port' => ($_POST['type'] === 'port') ? strval(intval($_POST['port'])) : '',
                 'interface' => $_POST['interface'] ?? 'any',
                 'descr' => trim($_POST['descr'] ?? ''),
@@ -370,8 +379,6 @@ $arp_entries = array();
 $arp_raw = array();
 exec("/usr/sbin/arp -an 2>/dev/null", $arp_raw);
 foreach ($arp_raw as $line) {
-    // Example FreeBSD arp -an line:
-    // ? (10.1.2.21) at 54:42:49:a8:ea:31 on igb0 expires in 1180 seconds [ethernet]
     if (preg_match('/\(([^)]+)\)\s+at\s+([0-9a-fA-F:]{17})\s+on\s+(\S+)/', $line, $m)) {
         $ip = $m[1];
         $norm = normalize_mac_address($m[2]);
@@ -509,13 +516,20 @@ usort($arp_entries, function($a, $b) {
 
             <div class="form-group" id="port_row" style="display: <?=(($cur['type'] ?? '') === 'port') ? 'block' : 'none'?>;">
                 <label class="col-sm-2 control-label">Protocol / Port</label>
-                <div class="col-sm-3">
+                <div class="col-sm-2">
                     <select class="form-control" name="proto">
                         <option value="udp" <?=(($cur['proto'] ?? 'udp') === 'udp') ? 'selected' : ''?>>UDP</option>
                         <option value="tcp" <?=(($cur['proto'] ?? '') === 'tcp') ? 'selected' : ''?>>TCP</option>
                     </select>
                 </div>
-                <div class="col-sm-3">
+                <div class="col-sm-2">
+                    <select class="form-control" name="ipver">
+                        <option value="both" <?=(($cur['ipver'] ?? 'both') === 'both') ? 'selected' : ''?>>IPv4 + IPv6</option>
+                        <option value="ipv4" <?=(($cur['ipver'] ?? '') === 'ipv4') ? 'selected' : ''?>>IPv4</option>
+                        <option value="ipv6" <?=(($cur['ipver'] ?? '') === 'ipv6') ? 'selected' : ''?>>IPv6</option>
+                    </select>
+                </div>
+                <div class="col-sm-2">
                     <input type="number" class="form-control" name="port" placeholder="53" min="1" max="65535" value="<?=htmlspecialchars($cur['port'] ?? '')?>">
                 </div>
             </div>
@@ -616,7 +630,7 @@ usort($arp_entries, function($a, $b) {
                         if ($r['type'] === 'ipv6') echo "IPv6";
                         elseif ($r['type'] === 'ipv4') echo "IPv4";
                         elseif ($r['type'] === 'all') echo "Full L2 Ban";
-                        elseif ($r['type'] === 'port') echo strtoupper(htmlspecialchars($r['proto'])) . "/" . intval($r['port']);
+                        elseif ($r['type'] === 'port') { $v = ($r['ipver'] ?? 'both'); $vl = ($v === 'ipv4') ? ' (IPv4)' : (($v === 'ipv6') ? ' (IPv6)' : ''); echo strtoupper(htmlspecialchars($r['proto'])) . "/" . intval($r['port']) . $vl; }
                         ?>
                     </td>
                     <td><?=htmlspecialchars($iflist[$r['interface']] ?? $r['interface'])?></td>
@@ -671,7 +685,7 @@ usort($arp_entries, function($a, $b) {
         </label>
     </div>
     <div class="panel-body">
-        <pre id="ipfw_counters_pre" style="margin:0;"><?=empty($ipfw_out) ? "No active rules in ipfw set 5." : htmlspecialchars(implode("\n", $ipfw_out))?></pre>
+        <pre id="ipfw_counters_pre" style="margin:0;"><?php if (empty($ipfw_out)) { echo "No active rules in ipfw set 5."; } else { $hdr = sprintf("%-5s %10s %12s  %s\n", "Rule", "Packets", "Bytes", "Rule Definition") . str_repeat("-", 75) . "\n"; echo htmlspecialchars($hdr . implode("\n", $ipfw_out)); } ?></pre>
     </div>
 </div>
 
