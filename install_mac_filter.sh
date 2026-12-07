@@ -91,4 +91,5 @@ write_config("Installed Firewall MAC Filter GUI addon");
 '
 
 /usr/local/bin/php -f "$DST_PHP" apply
-echo "Firewall MAC Filter addon installed successfully."
+echo "MAC Filter addon installed successfully."
+echo "Please refresh the page and navigate to Firewall -> MAC Filter."
