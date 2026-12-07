@@ -104,6 +104,14 @@ if (isset($_GET['act']) && $_GET['act'] === 'export') {
     exit;
 }
 
+if (isset($_GET['act']) && $_GET['act'] === 'counters') {
+    $out = array();
+    exec("/sbin/ipfw -S show 2>/dev/null | grep 'set 5'", $out);
+    header('Content-Type: text/plain; charset=utf-8');
+    echo empty($out) ? "No active rules in ipfw set 5." : implode("\n", $out);
+    exit;
+}
+
 if ($_POST) {
     if (isset($_POST['apply'])) {
         apply_mac_filter_rules($a_rules);
@@ -310,7 +318,7 @@ if ($dirty): ?>
 </div>
 <?php endif;
 
-$iflist = array('any' => 'Any (All Interfaces)');
+$iflist = array('any' => 'Any');
 $real_to_friendly = array();
 foreach (get_configured_interface_with_descr() as $ifent => $ifdesc) {
     $iflist[$ifent] = $ifdesc;
@@ -491,8 +499,8 @@ usort($arp_entries, function($a, $b) {
                 <label class="col-sm-2 control-label">Block Type</label>
                 <div class="col-sm-6">
                     <select class="form-control" name="type" id="block_type" onchange="togglePortFields()">
-                        <option value="ipv6" <?=(($cur['type'] ?? 'ipv6') === 'ipv6') ? 'selected' : ''?>>IPv6 Only (0x86dd)</option>
-                        <option value="ipv4" <?=(($cur['type'] ?? '') === 'ipv4') ? 'selected' : ''?>>IPv4 Only (0x0800)</option>
+                        <option value="ipv6" <?=(($cur['type'] ?? 'ipv6') === 'ipv6') ? 'selected' : ''?>>IPv6 (0x86dd)</option>
+                        <option value="ipv4" <?=(($cur['type'] ?? '') === 'ipv4') ? 'selected' : ''?>>IPv4 (0x0800)</option>
                         <option value="all"  <?=(($cur['type'] ?? '') === 'all')  ? 'selected' : ''?>>Full L2 Ban (ARP + IPv4 + IPv6)</option>
                         <option value="port" <?=(($cur['type'] ?? '') === 'port') ? 'selected' : ''?>>Specific Port (TCP/UDP)</option>
                     </select>
@@ -605,8 +613,8 @@ usort($arp_entries, function($a, $b) {
                     <td><code><?=htmlspecialchars($r['mac'])?></code></td>
                     <td>
                         <?php
-                        if ($r['type'] === 'ipv6') echo "IPv6 Only";
-                        elseif ($r['type'] === 'ipv4') echo "IPv4 Only";
+                        if ($r['type'] === 'ipv6') echo "IPv6";
+                        elseif ($r['type'] === 'ipv4') echo "IPv4";
                         elseif ($r['type'] === 'all') echo "Full L2 Ban";
                         elseif ($r['type'] === 'port') echo strtoupper(htmlspecialchars($r['proto'])) . "/" . intval($r['port']);
                         ?>
@@ -656,11 +664,17 @@ usort($arp_entries, function($a, $b) {
 </div>
 
 <div class="panel panel-default">
-    <div class="panel-heading"><h2 class="panel-title">Live Kernel Counters (ipfw set 5)</h2></div>
+    <div class="panel-heading" style="display:flex; justify-content:space-between; align-items:center;">
+        <h2 class="panel-title">Live Kernel Counters</h2>
+        <label style="margin:0; font-weight:normal; font-size:12px; cursor:pointer;">
+            <input type="checkbox" id="auto_refresh_counters" checked> Auto-refresh (3s)
+        </label>
+    </div>
     <div class="panel-body">
-        <pre style="margin:0;"><?=empty($ipfw_out) ? "No active rules in ipfw set 5." : htmlspecialchars(implode("\n", $ipfw_out))?></pre>
+        <pre id="ipfw_counters_pre" style="margin:0;"><?=empty($ipfw_out) ? "No active rules in ipfw set 5." : htmlspecialchars(implode("\n", $ipfw_out))?></pre>
     </div>
 </div>
+
 
 <script>
 window.confirm = function() { return true; };
@@ -836,6 +850,20 @@ function toggleImportBox() {
     initSearchCombo(dhcpLeases, 'dhcp_search', 'dhcp_clear', 'arp_search', 'No matching DHCP static mappings found');
     initSearchCombo(arpEntries, 'arp_search', 'arp_clear', 'dhcp_search', 'No matching ARP entries found');
 })();
+    setInterval(function() {
+        var cb = document.getElementById('auto_refresh_counters');
+        var pre = document.getElementById('ipfw_counters_pre');
+        if (!cb || !cb.checked || !pre || document.hidden) return;
+        fetch('firewall_mac_filter.php?act=counters', { credentials: 'same-origin' })
+            .then(function(r) { return r.ok ? r.text() : null; })
+            .then(function(txt) {
+                if (txt !== null && pre.textContent !== txt) {
+                    pre.textContent = txt;
+                }
+            })
+            .catch(function() {});
+    }, 3000);
+
 </script>
 
 <?php include("foot.inc"); ?>
