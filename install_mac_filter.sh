@@ -1,6 +1,5 @@
 #!/bin/sh
 
-# Set your GitHub raw URL for firewall_mac_filter.php here:
 REPO_RAW_URL="https://raw.githubusercontent.com/f-link4/pfsense-mac-filter/main/firewall_mac_filter.php"
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" 2>/dev/null && pwd)"
