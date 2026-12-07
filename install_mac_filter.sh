@@ -1,6 +1,6 @@
 #!/bin/sh
 
-REPO_RAW_URL="https://github.com/f-link4/pfsense-mac-filter/releases/download/v1.0.2/firewall_mac_filter.php"
+REPO_RAW_URL="https://github.com/f-link4/pfsense-mac-filter/releases/download/v1.0.1/firewall_mac_filter.php"
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" 2>/dev/null && pwd)"
 SRC_PHP="${SCRIPT_DIR}/firewall_mac_filter.php"
