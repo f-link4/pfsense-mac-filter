@@ -115,7 +115,7 @@ if (isset($_GET['act']) && $_GET['act'] === 'counters') {
     $out = array();
     exec("/sbin/ipfw -S show 2>/dev/null | grep 'set 5'", $out);
     header('Content-Type: text/plain; charset=utf-8');
-    $hdr = sprintf("%-5s %10s %12s  %s\n", "Rule", "Packets", "Bytes", "Rule Definition") . str_repeat("-", 75) . "\n"; echo empty($out) ? "No active rules in ipfw set 5." : $hdr . implode("\n", $out);
+    $hdr = sprintf("%-5s %10s %12s  %s\n", "Rule", "Packets", "Bytes", "Rule Definition") . str_repeat("-", 118) . "\n"; echo empty($out) ? "No active rules in ipfw set 5." : $hdr . implode("\n", $out);
     exit;
 }
 
@@ -530,7 +530,7 @@ usort($arp_entries, function($a, $b) {
                     </select>
                 </div>
                 <div class="col-sm-2">
-                    <input type="number" class="form-control" name="port" placeholder="53" min="1" max="65535" value="<?=htmlspecialchars($cur['port'] ?? '')?>">
+                    <input type="number" class="form-control" name="port" min="1" max="65535" value="<?=htmlspecialchars($cur['port'] ?? '')?>">
                 </div>
             </div>
 
@@ -685,7 +685,7 @@ usort($arp_entries, function($a, $b) {
         </label>
     </div>
     <div class="panel-body">
-        <pre id="ipfw_counters_pre" style="margin:0;"><?php if (empty($ipfw_out)) { echo "No active rules in ipfw set 5."; } else { $hdr = sprintf("%-5s %10s %12s  %s\n", "Rule", "Packets", "Bytes", "Rule Definition") . str_repeat("-", 75) . "\n"; echo htmlspecialchars($hdr . implode("\n", $ipfw_out)); } ?></pre>
+        <pre id="ipfw_counters_pre" style="margin:0;"><?php if (empty($ipfw_out)) { echo "No active rules in ipfw set 5."; } else { $hdr = sprintf("%-5s %10s %12s  %s\n", "Rule", "Packets", "Bytes", "Rule Definition") . str_repeat("-", 118) . "\n"; echo htmlspecialchars($hdr . implode("\n", $ipfw_out)); } ?></pre>
     </div>
 </div>
 
