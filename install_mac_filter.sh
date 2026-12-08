@@ -1,7 +1,7 @@
 #!/bin/sh
 set -e
 
-REPO_RAW="https://github.com/f-link4/pfsense-mac-filter/releases/download/v1.0.2/"
+REPO_RAW="https://github.com/f-link4/pfsense-mac-filter/releases/download/v1.0.2"
 TARGET_PHP="/usr/local/www/firewall_mac_filter.php"
 MENU_DIR="/usr/local/share/pfSense/menu"
 MENU_XML="${MENU_DIR}/mac_filter.xml"
