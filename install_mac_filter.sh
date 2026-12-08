@@ -2,8 +2,8 @@
 
 REPO_OWNER="f-link4"
 REPO_NAME="pfsense-mac-filter"
-API_LATEST_URL="https://github.com{REPO_OWNER}/${REPO_NAME}/releases/latest"
-RAW_MAIN_URL="https://githubusercontent.com{REPO_OWNER}/${REPO_NAME}/main/firewall_mac_filter.php"
+API_LATEST_URL="https://api.github.com/repos/${REPO_OWNER}/${REPO_NAME}/releases/latest"
+RAW_MAIN_URL="https://raw.githubusercontent.com/${REPO_OWNER}/${REPO_NAME}/main/firewall_mac_filter.php"
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" 2>/dev/null && pwd)"
 SRC_PHP="${SCRIPT_DIR}/firewall_mac_filter.php"
@@ -17,7 +17,7 @@ else
     DOWNLOADED=0
 
     if [ -n "$LATEST_TAG" ]; then
-        RELEASE_URL="https://github.com{REPO_OWNER}/${REPO_NAME}/releases/download/${LATEST_TAG}/firewall_mac_filter.php"
+        RELEASE_URL="https://github.com/${REPO_OWNER}/${REPO_NAME}/releases/download/${LATEST_TAG}/firewall_mac_filter.php"
         echo "Downloading firewall_mac_filter.php (${LATEST_TAG}) from GitHub Releases..."
         if /usr/bin/fetch -q -o "$DST_PHP" "$RELEASE_URL" 2>/dev/null && [ -s "$DST_PHP" ]; then
             DOWNLOADED=1
