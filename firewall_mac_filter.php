@@ -551,12 +551,12 @@ usort($arp_entries, function($a, $b) {
             </div>
 
             <div class="form-group" id="port_row" style="display: <?=(($cur['type'] ?? '') === 'port') ? 'block' : 'none'?>;">
-                <label class="col-sm-2 control-label">Protocol / Port</label>
+                <label class="col-sm-2 control-label">Proto / Family / Port</label>
                 <div class="col-sm-2">
                     <select class="form-control" name="proto">
-                        <option value="both" <?=(($cur['proto'] ?? 'udp') === 'both') ? 'selected' : ''?>>TCP + UDP</option>
-                        <option value="udp"  <?=(($cur['proto'] ?? 'udp') === 'udp') ? 'selected' : ''?>>UDP</option>
+                        <option value="both" <?=(($cur['proto'] ?? 'both') === 'both') ? 'selected' : ''?>>TCP + UDP</option>
                         <option value="tcp"  <?=(($cur['proto'] ?? '') === 'tcp') ? 'selected' : ''?>>TCP</option>
+                        <option value="udp"  <?=(($cur['proto'] ?? '') === 'udp') ? 'selected' : ''?>>UDP</option>
                     </select>
                 </div>
                 <div class="col-sm-2">
@@ -567,7 +567,7 @@ usort($arp_entries, function($a, $b) {
                     </select>
                 </div>
                 <div class="col-sm-2">
-                    <input type="number" class="form-control" name="port" min="1" max="65535" value="<?=htmlspecialchars($cur['port'] ?? '')?>">
+                    <input type="number" class="form-control" name="port" min="1" max="65535" placeholder="1-65535" value="<?=htmlspecialchars($cur['port'] ?? '')?>">
                 </div>
             </div>
 
@@ -671,7 +671,7 @@ usort($arp_entries, function($a, $b) {
                         if ($r['type'] === 'ipv6') echo "IPv6";
                         elseif ($r['type'] === 'ipv4') echo "IPv4";
                         elseif ($r['type'] === 'all') echo "Full L2 Ban";
-                        elseif ($r['type'] === 'port') { $p = (($r['proto'] ?? 'udp') === 'both') ? 'TCP+UDP' : strtoupper(htmlspecialchars($r['proto'])); $v = ($r['ipver'] ?? 'both'); $vl = ($v === 'ipv4') ? ' (IPv4)' : (($v === 'ipv6') ? ' (IPv6)' : ''); echo $p . "/" . intval($r['port']) . $vl; }
+                        elseif ($r['type'] === 'port') { $p = (($r['proto'] ?? 'udp') === 'both') ? 'TCP+UDP' : strtoupper(htmlspecialchars($r['proto'])); $v = ($r['ipver'] ?? 'both'); $vl = ($v === 'ipv4') ? ' IPv4' : (($v === 'ipv6') ? ' IPv6' : ' IPv4+IPv6'); echo $p . "/" . intval($r['port']) . $vl; }
                         ?>
                     </td>
                     <td><?=htmlspecialchars($iflist[$r['interface']] ?? $r['interface'])?></td>

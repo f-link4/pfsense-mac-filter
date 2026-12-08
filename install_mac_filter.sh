@@ -1,19 +1,36 @@
 #!/bin/sh
 
-REPO_RAW_URL="https://github.com/f-link4/pfsense-mac-filter/releases/download/v1.0.2/firewall_mac_filter.php"
+REPO_OWNER="f-link4"
+REPO_NAME="pfsense-mac-filter"
+API_LATEST_URL="https://github.com{REPO_OWNER}/${REPO_NAME}/releases/latest"
+RAW_MAIN_URL="https://githubusercontent.com{REPO_OWNER}/${REPO_NAME}/main/firewall_mac_filter.php"
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" 2>/dev/null && pwd)"
 SRC_PHP="${SCRIPT_DIR}/firewall_mac_filter.php"
 DST_PHP="/usr/local/www/firewall_mac_filter.php"
 
 if [ -n "$SCRIPT_DIR" ] && [ -f "$SRC_PHP" ]; then
+    echo "Installing firewall_mac_filter.php from local directory..."
     cp "$SRC_PHP" "$DST_PHP"
 else
-    echo "Downloading firewall_mac_filter.php from GitHub..."
-    if ! /usr/bin/fetch -q -o "$DST_PHP" "$REPO_RAW_URL"; then
-        echo "Error: Failed to download $REPO_RAW_URL"
-        rm -f "$DST_PHP"
-        exit 1
+    LATEST_TAG=$(/usr/bin/fetch -q -o - "$API_LATEST_URL" 2>/dev/null | sed -n 's/.*"tag_name"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -n 1)
+    DOWNLOADED=0
+
+    if [ -n "$LATEST_TAG" ]; then
+        RELEASE_URL="https://github.com{REPO_OWNER}/${REPO_NAME}/releases/download/${LATEST_TAG}/firewall_mac_filter.php"
+        echo "Downloading firewall_mac_filter.php (${LATEST_TAG}) from GitHub Releases..."
+        if /usr/bin/fetch -q -o "$DST_PHP" "$RELEASE_URL" 2>/dev/null && [ -s "$DST_PHP" ]; then
+            DOWNLOADED=1
+        fi
+    fi
+
+    if [ "$DOWNLOADED" -eq 0 ]; then
+        echo "Downloading firewall_mac_filter.php from GitHub (main branch)..."
+        if ! /usr/bin/fetch -q -o "$DST_PHP" "$RAW_MAIN_URL" || [ ! -s "$DST_PHP" ]; then
+            echo "Error: Failed to download firewall_mac_filter.php from GitHub."
+            rm -f "$DST_PHP"
+            exit 1
+        fi
     fi
 fi
 
@@ -25,29 +42,39 @@ fi
 chmod 644 "$DST_PHP"
 
 /usr/local/bin/php -r '
+require_once("globals.inc");
 require_once("config.inc");
+require_once("functions.inc");
 
-if (!is_array($config["installedpackages"])) {
+$menu_dir = !empty($g["ext_menu_path"]) ? $g["ext_menu_path"] : "/usr/local/share/pfSense/menu";
+if (!is_dir($menu_dir)) {
+    @mkdir($menu_dir, 0755, true);
+}
+$menu_xml = rtrim($menu_dir, "/") . "/mac_filter.xml";
+$xml_content = "<?xml version=\"1.0\" encoding=\"utf-8\" ?>\n" .
+               "<packagegui>\n" .
+               "    <menu>\n" .
+               "        <name>MAC Filter</name>\n" .
+               "        <tooltiptext>Layer 2 MAC Address Filtering (ipfw)</tooltiptext>\n" .
+               "        <section>Firewall</section>\n" .
+               "        <url>/firewall_mac_filter.php</url>\n" .
+               "    </menu>\n" .
+               "</packagegui>\n";
+file_put_contents($menu_xml, $xml_content);
+@chmod($menu_xml, 0644);
+
+if (!isset($config["installedpackages"]) || !is_array($config["installedpackages"])) {
     $config["installedpackages"] = array();
 }
-if (!is_array($config["installedpackages"]["menu"])) {
-    $config["installedpackages"]["menu"] = array();
-}
 
-$menu_exists = false;
-foreach ($config["installedpackages"]["menu"] as $m) {
-    if (isset($m["url"]) && $m["url"] === "/firewall_mac_filter.php") {
-        $menu_exists = true;
-        break;
+// Clean up legacy config.xml menu entry to prevent duplicate menu items
+if (isset($config["installedpackages"]["menu"]) && is_array($config["installedpackages"]["menu"])) {
+    $config["installedpackages"]["menu"] = array_values(array_filter($config["installedpackages"]["menu"], function($m) {
+        return !(isset($m["url"]) && $m["url"] === "/firewall_mac_filter.php");
+    }));
+    if (empty($config["installedpackages"]["menu"])) {
+        unset($config["installedpackages"]["menu"]);
     }
-}
-if (!$menu_exists) {
-    $config["installedpackages"]["menu"][] = array(
-        "name" => "MAC Filter",
-        "tooltiptext" => "Layer 2 MAC Address Filtering (ipfw)",
-        "section" => "Firewall",
-        "url" => "/firewall_mac_filter.php"
-    );
 }
 
 $cmd = "/usr/local/bin/php -f /usr/local/www/firewall_mac_filter.php apply";
@@ -58,10 +85,10 @@ if (isset($config["system"]["shellcmd"]) && is_array($config["system"]["shellcmd
     }));
 }
 
-if (!is_array($config["installedpackages"]["shellcmdsettings"])) {
+if (!isset($config["installedpackages"]["shellcmdsettings"]) || !is_array($config["installedpackages"]["shellcmdsettings"])) {
     $config["installedpackages"]["shellcmdsettings"] = array();
 }
-if (!is_array($config["installedpackages"]["shellcmdsettings"]["config"])) {
+if (!isset($config["installedpackages"]["shellcmdsettings"]["config"]) || !is_array($config["installedpackages"]["shellcmdsettings"]["config"])) {
     $config["installedpackages"]["shellcmdsettings"]["config"] = array();
 }
 
