@@ -1,53 +1,34 @@
 #!/bin/sh
-set -e
 
-TARGET_PHP="/usr/local/www/firewall_mac_filter.php"
-MENU_XML="/usr/local/share/pfSense/menu/mac_filter.xml"
-SNAPSHOT="/tmp/mac_filter.snapshot.json"
+/sbin/ipfw -q delete set 5 2>/dev/null
 
-echo "Flushing kernel ipfw set 5 rules..."
-/sbin/ipfw -q delete set 5 2>/dev/null || true
-
-echo "Removing menu entry, PHP file, and snapshot..."
-rm -f "${MENU_XML}" "${TARGET_PHP}" "${SNAPSHOT}"
-
-echo "Cleaning config.xml entries..."
 /usr/local/bin/php -r '
 require_once("config.inc");
-require_once("functions.inc");
 
 if (isset($config["installedpackages"]["menu"]) && is_array($config["installedpackages"]["menu"])) {
-    $new_menu = array();
-    foreach ($config["installedpackages"]["menu"] as $m) {
-        if (($m["url"] ?? "") === "/firewall_mac_filter.php" || ($m["name"] ?? "") === "MAC Filter") {
-            continue;
-        }
-        $new_menu[] = $m;
-    }
-    if (empty($new_menu)) {
-        unset($config["installedpackages"]["menu"]);
-    } else {
-        $config["installedpackages"]["menu"] = $new_menu;
-    }
+    $config["installedpackages"]["menu"] = array_values(array_filter($config["installedpackages"]["menu"], function($m) {
+        return !(isset($m["url"]) && $m["url"] === "/firewall_mac_filter.php");
+    }));
 }
 
-$cmd = "/usr/local/bin/php -f /usr/local/www/firewall_mac_filter.php apply";
 if (isset($config["installedpackages"]["shellcmdsettings"]["config"]) && is_array($config["installedpackages"]["shellcmdsettings"]["config"])) {
-    $new_sc = array();
-    foreach ($config["installedpackages"]["shellcmdsettings"]["config"] as $sc) {
-        if (($sc["cmd"] ?? "") === $cmd) {
-            continue;
-        }
-        $new_sc[] = $sc;
-    }
-    $config["installedpackages"]["shellcmdsettings"]["config"] = $new_sc;
+    $config["installedpackages"]["shellcmdsettings"]["config"] = array_values(array_filter($config["installedpackages"]["shellcmdsettings"]["config"], function($sc) {
+        return !(isset($sc["cmd"]) && strpos($sc["cmd"], "firewall_mac_filter.php") !== false);
+    }));
+}
+
+if (isset($config["system"]["shellcmd"]) && is_array($config["system"]["shellcmd"])) {
+    $config["system"]["shellcmd"] = array_values(array_filter($config["system"]["shellcmd"], function($c) {
+        return strpos($c, "firewall_mac_filter.php") === false;
+    }));
 }
 
 if (isset($config["installedpackages"]["macfilter"])) {
     unset($config["installedpackages"]["macfilter"]);
 }
 
-write_config("Uninstalled Firewall MAC Filter addon");
+write_config("Uninstalled Firewall MAC Filter GUI addon");
 '
 
+rm -f /usr/local/www/firewall_mac_filter.php /tmp/mac_filter.snapshot.json
 echo "Firewall MAC Filter addon uninstalled cleanly."
