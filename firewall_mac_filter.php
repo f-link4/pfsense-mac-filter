@@ -340,7 +340,7 @@ if ($_POST && isset($_POST['add_rule']) && !empty($input_errors)) {
 } elseif ($edit_id !== null) {
     $cur = $a_rules[$edit_id];
 } else {
-    $cur = array('type' => 'ipv6', 'proto' => 'udp', 'interface' => 'any', 'disabled' => 'no', 'mac' => '', 'port' => '', 'descr' => '');
+    $cur = array('type' => 'ipv6', 'proto' => 'both', 'interface' => 'any', 'disabled' => 'no', 'mac' => '', 'port' => '', 'descr' => '');
 }
 
 $ipfw_out = array();
@@ -1029,7 +1029,7 @@ function toggleCountersPanel() {
             document.getElementById('mac_input').value = '';
             document.getElementById('descr_input').value = '';
             document.getElementById('block_type').value = 'ipv6';
-            form.querySelector('[name="proto"]').value = 'udp';
+            form.querySelector('[name="proto"]').value = 'both';
             form.querySelector('[name="ipver"]').value = 'both';
             form.querySelector('[name="port"]').value = '';
             form.querySelector('[name="interface"]').value = 'any';
